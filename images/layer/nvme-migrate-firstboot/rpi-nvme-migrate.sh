@@ -10,8 +10,13 @@
 #   5. Apply EEPROM updates (BOOT_ORDER, PCIE_PROBE, PSU_MAX_CURRENT, ...).
 #   6. Mark done, sync, reboot.
 #
-# Idempotent: refuses to run if the marker /var/lib/rpi-nvme-firstboot.done
-# is already present or if ${VG_NAME} already exists.
+# Idempotent on success: refuses to re-run if /var/lib/rpi-nvme-firstboot.done
+# is already present.
+#
+# Destructive on the target NVMe: any prior VG/PV/LV or filesystem
+# signatures found on ${NVME_DEVICE} are dismantled before re-partitioning.
+# The SD-boot safety check in preflight is the only thing protecting an
+# already-NVMe-rooted system from being wiped.
 #
 # Run via systemd unit rpi-nvme-firstboot.service. Supports --dry-run.
 
@@ -119,6 +124,27 @@ preflight() {
 
     [[ -b "${NVME_DEVICE}" ]] || die "${NVME_DEVICE} is not a block device — is the EP-0241 carrier seated and PCIe enabled?"
 
+    # ------------------------------------------------------------------
+    # Strict SD-card-only safeguard.
+    #
+    # The migrator is destructive on /dev/nvme0n1. It must only ever run
+    # while the OS is live-booted from the Raspberry Pi 5's built-in SD
+    # card slot. We enforce that by:
+    #
+    #   1. Refusing to run unless root's underlying block device's
+    #      parent disk is the SD-slot (mmcblk*, excluding mmcblk*boot*
+    #      eMMC boot partitions on CM-class modules).
+    #   2. Refusing to run unless /boot/firmware is mounted from the
+    #      same SD disk that holds root. This catches half-migrated
+    #      states where root was rsync'd to NVMe but /boot/firmware
+    #      still resolves to the SD card (or vice-versa).
+    #   3. Refusing if root is on the target NVMe device.
+    #
+    # Anything else (USB sd*, NFS net-boot, NVMe boot, recovery initrd)
+    # is rejected. Override is intentionally NOT provided; the user
+    # must take responsibility manually if they need to skip these
+    # checks.
+    # ------------------------------------------------------------------
     local current_root resolved parent_disk nvme_disk
     current_root="$(findmnt -no SOURCE /)"
     resolved="$(current_root_device)"
@@ -127,18 +153,48 @@ preflight() {
     log "current root: ${current_root} -> ${resolved} (parent: ${parent_disk:-unknown})"
 
     if [[ -z "${parent_disk}" ]]; then
-        die "could not determine parent disk of ${resolved}"
+        die "could not determine parent disk of ${resolved} — refusing (probably netbooted or initramfs)"
     fi
     if [[ "${parent_disk}" == "${nvme_disk}" ]]; then
         die "already booted from ${NVME_DEVICE}; nothing to migrate"
     fi
     case "${parent_disk}" in
-        mmcblk*|sd*) log "currently booted from removable media (${parent_disk}) — proceeding" ;;
-        *) die "current root parent is ${parent_disk}, expected mmcblk* or sd* — refusing to migrate" ;;
+        mmcblk*boot*)
+            die "root parent is ${parent_disk} (eMMC boot partition); only Pi 5 SD-slot boot is supported"
+            ;;
+        mmcblk*)
+            log "currently booted from SD card (${parent_disk}) — proceeding"
+            ;;
+        sd*)
+            die "root parent is ${parent_disk} (USB / external block); only Pi 5 SD-slot boot is supported"
+            ;;
+        nvme*)
+            die "root parent is ${parent_disk} (NVMe); only Pi 5 SD-slot boot is supported"
+            ;;
+        *)
+            die "root parent is ${parent_disk}; only Pi 5 SD-slot boot (mmcblk*) is supported"
+            ;;
     esac
 
+    # Cross-check: /boot/firmware must live on the same SD disk.
+    local bootfw_source bootfw_resolved bootfw_parent
+    bootfw_source="$(findmnt -no SOURCE /boot/firmware 2>/dev/null || true)"
+    if [[ -z "${bootfw_source}" ]]; then
+        die "/boot/firmware is not mounted; refusing to migrate from an inconsistent boot state"
+    fi
+    bootfw_resolved="$(readlink -f "${bootfw_source}" 2>/dev/null || printf '%s\n' "${bootfw_source}")"
+    bootfw_parent="$(lsblk -no PKNAME "${bootfw_resolved}" 2>/dev/null | head -n1)"
+    if [[ "${bootfw_parent}" != "${parent_disk}" ]]; then
+        die "/boot/firmware is on ${bootfw_resolved} (parent ${bootfw_parent:-unknown}) but / is on ${parent_disk}; refusing"
+    fi
+    log "/boot/firmware also on ${parent_disk} — boot state is consistent"
+
+    # Any prior VG/PV/LV on the NVMe is dismantled by wipe_nvme_state()
+    # below; we deliberately do not refuse here. The SD-boot guard above
+    # (current root parent must be mmcblk*/sd*) is what keeps a misfire
+    # from clobbering a Pi that is already running off this disk.
     if vgs --noheadings -o vg_name 2>/dev/null | grep -qw "${VG_NAME}"; then
-        die "volume group ${VG_NAME} already exists — refusing to clobber"
+        log "found existing VG ${VG_NAME} on the system; it will be removed during NVMe wipe"
     fi
 
     # Sanity check NVMe size: must be > root LV + 2 GB for overhead.
@@ -148,6 +204,67 @@ preflight() {
     if (( nvme_bytes < min_bytes )); then
         die "${NVME_DEVICE} too small ($((nvme_bytes / 1024 / 1024)) MiB); need >= 110 GiB"
     fi
+}
+
+# --- NVMe teardown ----------------------------------------------------------
+# Dismantle any prior LVM stack and FS signatures so the migrator can
+# re-provision a previously-used disk without operator intervention. Only
+# safe because preflight has already confirmed root lives on removable
+# media, not on ${NVME_DEVICE}.
+wipe_nvme_state() {
+    log "wiping any prior LVM / filesystem state on ${NVME_DEVICE}"
+
+    # 1. Deactivate and remove any VG that has a PV on ${NVME_DEVICE}.
+    if command -v vgs >/dev/null 2>&1; then
+        local vgs_on_nvme=""
+        if vgs_on_nvme="$(pvs --noheadings -o vg_name "${NVME_DEVICE}p2" 2>/dev/null \
+                            | awk 'NF {print $1}' | sort -u)"; then
+            :
+        fi
+        # Also catch ${VG_NAME} regardless of where its PV lives - if it
+        # happens to be the same name, take it down.
+        if vgs --noheadings -o vg_name 2>/dev/null \
+                | awk '{$1=$1};1' | grep -qx "${VG_NAME}"; then
+            vgs_on_nvme="$(printf '%s\n%s\n' "${vgs_on_nvme}" "${VG_NAME}" | sort -u)"
+        fi
+        for vg in ${vgs_on_nvme}; do
+            [[ -n "${vg}" ]] || continue
+            log "tearing down volume group ${vg}"
+            run vgchange -an "${vg}" || true
+            # lvremove every LV in the VG before vgremove, to avoid
+            # "open LV" errors from any kernel-level holders.
+            local lvs_in_vg
+            lvs_in_vg="$(lvs --noheadings -o lv_name "${vg}" 2>/dev/null \
+                            | awk '{$1=$1};1' || true)"
+            for lv in ${lvs_in_vg}; do
+                run lvremove -fy "${vg}/${lv}" || true
+            done
+            run vgremove -fy "${vg}" || true
+        done
+    fi
+
+    # 2. Remove any PV label on the NVMe partitions.
+    for part in "${NVME_DEVICE}p1" "${NVME_DEVICE}p2"; do
+        if [[ -b "${part}" ]]; then
+            run pvremove -fy "${part}" 2>/dev/null || true
+        fi
+    done
+
+    # 3. Wipe FS / partition-table signatures.
+    for target in "${NVME_DEVICE}p1" "${NVME_DEVICE}p2" "${NVME_DEVICE}"; do
+        if [[ -b "${target}" ]]; then
+            run wipefs -af "${target}" || true
+        fi
+    done
+
+    # 4. Zap any GPT/MBR header pair and zero the first 32 MiB so no tool
+    # confuses leftover backups with current state.
+    if command -v sgdisk >/dev/null 2>&1; then
+        run sgdisk --zap-all "${NVME_DEVICE}" || true
+    fi
+    run dd if=/dev/zero of="${NVME_DEVICE}" bs=1M count=32 conv=fsync
+    run partprobe "${NVME_DEVICE}" || true
+    run udevadm settle
 }
 
 # --- Partitioning -----------------------------------------------------------
@@ -385,6 +502,7 @@ main() {
     log "starting at $(date -Iseconds)"
 
     preflight
+    wipe_nvme_state
     partition_nvme
     build_lvm
     format_filesystems
