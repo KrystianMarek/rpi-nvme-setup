@@ -1,6 +1,6 @@
 [Unit]
 Description=Migrate root filesystem from SD to NVMe (EP-0241) on first boot
-Documentation=https://github.com/krystianmarek/rpi-nvme-setup
+Documentation=file:///usr/share/doc/rpi-nvme-setup
 ConditionPathExists=!/var/lib/rpi-nvme-firstboot.done
 ConditionPathExists=/dev/nvme0n1
 After=network-online.target systemd-udev-settle.service local-fs.target

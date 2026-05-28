@@ -1,7 +1,7 @@
-# Reference Pi snapshot — 192.168.10.213
+# Reference Pi snapshot
 
-Captured 2026-05-27. This is the manually configured Raspberry Pi 5 +
-52Pi EP-0241 system we use as the source of truth for what a working
+Captured 2026-05-27. This is a manually configured Raspberry Pi 5 +
+52Pi EP-0241 system used as the source of truth for what a working
 "after firstboot" state looks like. Our automation reproduces this
 shape, with LVM added on the root partition.
 
@@ -22,8 +22,10 @@ nvme0n1     953.9G disk
 ```
 
 Our automation diverges from this by introducing LVM on `nvme0n1p2`:
-PV → VG `rpi_vg` → LV `root` (100 GiB) with the rest of the VG left
-unallocated for future Longhorn / Rook usage.
+PV → VG `rpi_vg` → LV `root` (50 GiB default, sized for a k8s
+control-plane node) with the rest of the VG left unallocated for the
+second firstboot phase (containerd + k8s_storage LVs, see the
+[storage profile guide](../design/storage-profile-choice.md)).
 
 ## `/etc/fstab`
 
@@ -83,9 +85,9 @@ Notes:
 - Timezone: `Europe/Warsaw`
 - Keyboard: `XKBLAYOUT=us`, `XKBMODEL=pc105`
 - WiFi regdom (cmdline): `PL`
-- Hostname: `raspberrypi` (default).
-- Single non-root user `krystian` (UID 1000) with full standard groups
-  including `sudo`, `gpio`, `i2c`, `spi`. No `pi` user on this device.
+- Hostname: stock default.
+- Single non-root user with UID 1000 and standard groups (`sudo`, `gpio`,
+  `i2c`, `spi`); no `pi` user on the reference device.
 
 ## Installed packages relevant to our automation
 

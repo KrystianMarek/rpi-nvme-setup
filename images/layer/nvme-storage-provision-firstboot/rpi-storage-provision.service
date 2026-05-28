@@ -1,6 +1,6 @@
 [Unit]
 Description=Provision containerd / k8s LVs on first NVMe boot
-Documentation=https://github.com/krystianmarek/rpi-nvme-setup
+Documentation=file:///usr/share/doc/rpi-nvme-setup
 After=local-fs.target rpi-nvme-firstboot.service
 Wants=local-fs.target
 Before=containerd.service docker.service

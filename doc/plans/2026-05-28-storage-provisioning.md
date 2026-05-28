@@ -3,8 +3,9 @@
 ## Goal
 
 After `rpi-nvme-firstboot.service` finishes and the Pi reboots from NVMe,
-carve the remaining `rpi_vg` free space (~853 GiB on a 1 TB NM620) into
-two purpose-built logical volumes:
+carve the remaining `rpi_vg` free space into two purpose-built logical
+volumes (sized for a 1 TB NVMe with a 50 GiB root LV: ~950 GiB
+remaining):
 
 | LV name        | Default size | Mount point                       | FS
 | -------------- | ------------ | --------------------------------- | --------------
@@ -18,7 +19,7 @@ free VG space untouched (current behavior).
 
 - Installing or configuring k3s / kubeadm.
 - Installing Longhorn, Rook, or local-path-provisioner Kubernetes manifests.
-- Touching the existing 100 GiB `root` LV.
+- Touching the existing `root` LV (50 GiB default).
 - Changing the EEPROM / NVMe migration behavior.
 
 ## STORAGE_PROFILE matrix

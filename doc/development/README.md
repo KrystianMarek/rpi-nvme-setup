@@ -18,7 +18,7 @@ Descriptive kebab-case filenames (e.g., `test-strategy.md`, `dependency-upgrade-
 
 | Document | Description |
 |----------|-------------|
-| [reference-pi-config.md](reference-pi-config.md) | Snapshot of the manually configured reference Pi at 192.168.10.213 (source of truth for working config) |
+| [reference-pi-config.md](reference-pi-config.md) | Snapshot of a manually configured reference RPi 5 + EP-0241 node (source of truth for working config) |
 
 ## Adding Documentation
 

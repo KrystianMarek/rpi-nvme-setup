@@ -16,15 +16,17 @@ reusable as the rootfs delivered via iPXE / network boot later.
 
 - **Image builder**: `rpi-image-gen` (official, declarative YAML, layered).
 - **Base layer**: `debian-trixie-arm64-multi-minbase` (Trixie minimal layer,
-  matches the reference Pi at 192.168.10.213 running Trixie 13.5 + kernel
+  matches the reference RPi 5 + EP-0241 node running Trixie 13.5 + kernel
   `6.18.29+rpt-rpi-2712`).
 - **Main user**: `pi` (sudo + SSH key, password authentication disabled by
   default).
 - **k3s**: out of scope. Image is a clean base.
-- **Second 100 GB LV**: intentionally **not created** at firstboot. Only
-  the `root` LV (100 GiB) is created; the remainder of the VG is left as
-  free extents so Longhorn (formatted LV later) or Rook-Ceph (raw block LV
-  later) can claim it without re-partitioning.
+- **Second 50 GB LV**: intentionally **not created** at firstboot. Only
+  the `root` LV (50 GiB default, sized for a k8s control-plane node) is
+  created; the remainder of the VG is left as free extents so the second
+  firstboot phase can carve them into a containerd LV and a k8s_storage
+  LV (Longhorn formatted LV / Rook raw LV / local-path mount), see
+  [doc/design/storage-profile-choice.md](../design/storage-profile-choice.md).
 
 ## Scope
 
@@ -77,7 +79,7 @@ reusable as the rootfs delivered via iPXE / network boot later.
                  |     - detect /dev/nvme0n1                       |
                  |     - partition GPT (p1=512MB EF00, p2=8E00 LVM)|
                  |     - pvcreate / vgcreate rpi_vg                |
-                 |     - lvcreate -L100G -n root rpi_vg            |
+                 |     - lvcreate -L50G  -n root rpi_vg            |
                  |     - mkfs.vfat p1, mkfs.ext4 root LV           |
                  |     - rsync / -> NVMe root, copy /boot/firmware |
                  |     - rewrite cmdline.txt, fstab, initramfs     |
@@ -98,7 +100,7 @@ reusable as the rootfs delivered via iPXE / network boot later.
 ├── README.md
 ├── doc/
 │   ├── plans/2026-05-27-rpi5-nvme-base-image.md  (this plan)
-│   ├── development/reference-pi-config.md        (snapshot of 192.168.10.213)
+│   ├── development/reference-pi-config.md        (snapshot of a working reference Pi)
 │   └── runbooks/flash-and-firstboot.md
 ├── build/                                        (build artifacts, gitignored)
 ├── images/
@@ -201,7 +203,7 @@ supports `--dry-run`):
    - `mkpart BOOTFW fat32 1MiB 513MiB`, `set 1 esp on`
    - `mkpart RPI_PV 513MiB 100%`, `set 2 lvm on`
 4. `pvcreate /dev/nvme0n1p2 && vgcreate rpi_vg /dev/nvme0n1p2`
-5. `lvcreate -L 100G -n root rpi_vg`
+5. `lvcreate -L 50G -n root rpi_vg`
 6. `mkfs.vfat -F32 -n BOOTFW /dev/nvme0n1p1`
 7. `mkfs.ext4 -L ROOTFS /dev/rpi_vg/root`
 8. Mount targets, rsync system root, copy `/boot/firmware/*` to the new
@@ -286,7 +288,7 @@ order so the operator can retry from SD.
   - After ~5 more minutes, the device reboots and comes up from
     `/dev/mapper/rpi_vg-root` with `/boot/firmware` mounted from the NVMe
     FAT partition; SD card can be removed.
-  - `vgdisplay rpi_vg` shows the `root` LV (100 GiB) and substantial free
+  - `vgdisplay rpi_vg` shows the `root` LV (50 GiB) and substantial free
     extents.
   - `rpi-eeprom-config` shows `BOOT_ORDER=0xf416`, `PCIE_PROBE=1`,
     `PSU_MAX_CURRENT=5000`.

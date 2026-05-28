@@ -13,8 +13,10 @@ NVMe SSD and boots from it.
 - A microSD card. The image is small (a few hundred MB) but any 8 GiB+
   card is fine.
 - USB SD card reader (typically appears as `/dev/sda` on the build host).
-- Target hardware: RPi 5 + EP-0241 + an NVMe SSD (>= 110 GiB) seated in
-  the M.2 slot. The reference node uses a Lexar NM610 PRO.
+- Target hardware: RPi 5 + EP-0241 + an NVMe SSD (>= 64 GiB recommended,
+  scales with the storage profile and dedicated LV sizes) seated in the
+  M.2 slot. Any M.2 2230 / 2242 / 2260 / 2280 PCIe Gen3 SSD that fits
+  the carrier works; DRAM-less SSDs are fine for control-plane workloads.
 - Power: PoE+ switch or USB-C PSU. **Do not connect both** (see the
   EP-0241 safety note). PoE+ is preferred because it exercises the same
   path as production.
@@ -94,7 +96,8 @@ Within the next 3-10 minutes:
   ssh pi@<host> sudo journalctl -u rpi-nvme-firstboot.service -f
   ```
 
-- It partitions the NVMe, creates `rpi_vg` with a 100 GiB `root` LV,
+- It partitions the NVMe, creates `rpi_vg` with a 50 GiB `root` LV
+  (override via `ROOT_LV_SIZE` in `/etc/rpi-nvme-firstboot/config.env`),
   rsyncs the rootfs, rewires `cmdline.txt` and `/etc/fstab`, regenerates
   the initramfs with `lvm2` + `dm_mod`, applies EEPROM changes
   (`BOOT_ORDER=0xf416`, `PCIE_PROBE=1`, `PSU_MAX_CURRENT=5000`,
@@ -174,10 +177,9 @@ for the in-progress design.
 
 ## EEPROM variable names
 
-The reference Pi at 192.168.10.213 has `PCI_PROBE=1` because it was
-provisioned with an older `rpi-eeprom` release. Current documentation
-uses `PCIE_PROBE=1`. Both forms are accepted by recent firmware. We
-write `PCIE_PROBE=1` from `rpi-nvme-migrate.sh`.
+Older `rpi-eeprom` releases spell the variable `PCI_PROBE`; current
+firmware accepts both `PCI_PROBE` and `PCIE_PROBE`. `rpi-nvme-migrate.sh`
+writes `PCIE_PROBE=1`.
 
 ## PCIe Gen3 toggle
 

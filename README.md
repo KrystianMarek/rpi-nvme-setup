@@ -52,7 +52,8 @@ ipxe/                  # placeholder for future iPXE serving config
 ## Documentation
 
 - [Implementation plan](doc/plans/2026-05-27-rpi5-nvme-base-image.md)
-- [Reference Pi snapshot (192.168.10.213)](doc/development/reference-pi-config.md)
+- [Reference Pi snapshot](doc/development/reference-pi-config.md)
+- [Storage profile choice (Longhorn vs Rook vs local-path)](doc/design/storage-profile-choice.md)
 - [Flash & first-boot runbook](doc/runbooks/flash-and-firstboot.md)
 - [Agent conventions](AGENTS.md)
 
@@ -61,7 +62,7 @@ ipxe/                  # placeholder for future iPXE serving config
 - **Compute**: Raspberry Pi 5 Model B (4 GB or 8 GB).
 - **Carrier**: 52Pi EP-0241 — M.2 NVMe M-key + PoE+ HAT.
   Wiki: <https://wiki.52pi.com/index.php?title=EP-0241>
-- **Storage**: any 2230 / 2242 / 2260 / 2280 NVMe SSD (Lexar NM610 PRO
-  tested on the reference node).
+- **Storage**: any M.2 2230 / 2242 / 2260 / 2280 NVMe SSD (PCIe Gen3).
+  DRAM-less SSDs are fine for control-plane workloads.
 - **Power**: PoE+ 802.3at switch *or* USB-C PSU — **not both** (see the
   EP-0241 safety note).
