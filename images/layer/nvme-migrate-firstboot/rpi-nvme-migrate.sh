@@ -82,8 +82,16 @@ require_cmd() {
 }
 
 current_root_device() {
-    # Returns the kernel name of the device backing /, e.g. mmcblk0p2.
-    findmnt -no SOURCE / | sed 's:/dev/::; s/.*\(mmcblk[0-9]p[0-9]\+\).*/\1/'
+    # Returns the resolved kernel device backing /, e.g. /dev/mmcblk0p2.
+    # Handles by-slot/by-uuid/by-partuuid/by-label symlinks.
+    local src
+    src="$(findmnt -no SOURCE /)"
+    readlink -f "${src}" 2>/dev/null || printf '%s\n' "${src}"
+}
+
+current_root_parent_disk() {
+    # Returns the parent disk of /, e.g. mmcblk0 or sda or nvme0n1.
+    lsblk -no PKNAME "$(current_root_device)" 2>/dev/null | head -n1
 }
 
 partuuid_of() {
@@ -111,13 +119,22 @@ preflight() {
 
     [[ -b "${NVME_DEVICE}" ]] || die "${NVME_DEVICE} is not a block device — is the EP-0241 carrier seated and PCIe enabled?"
 
-    local current_root
+    local current_root resolved parent_disk nvme_disk
     current_root="$(findmnt -no SOURCE /)"
-    case "${current_root}" in
-        /dev/mmcblk*) log "currently booted from ${current_root} (SD)" ;;
-        *)
-            die "current root is ${current_root}, not an SD card — refusing to migrate"
-            ;;
+    resolved="$(current_root_device)"
+    parent_disk="$(current_root_parent_disk)"
+    nvme_disk="$(basename "${NVME_DEVICE}")"
+    log "current root: ${current_root} -> ${resolved} (parent: ${parent_disk:-unknown})"
+
+    if [[ -z "${parent_disk}" ]]; then
+        die "could not determine parent disk of ${resolved}"
+    fi
+    if [[ "${parent_disk}" == "${nvme_disk}" ]]; then
+        die "already booted from ${NVME_DEVICE}; nothing to migrate"
+    fi
+    case "${parent_disk}" in
+        mmcblk*|sd*) log "currently booted from removable media (${parent_disk}) — proceeding" ;;
+        *) die "current root parent is ${parent_disk}, expected mmcblk* or sd* — refusing to migrate" ;;
     esac
 
     if vgs --noheadings -o vg_name 2>/dev/null | grep -qw "${VG_NAME}"; then
