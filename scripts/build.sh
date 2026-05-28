@@ -63,29 +63,66 @@ if (( CLEAN )); then
     rm -rf "${ROOT}/work" "${OUTPUT_DIR:?}/"*
 fi
 
-# IGconf_* env vars consumed by rpi-image-gen built-in layers
-# (see https://raspberrypi.github.io/rpi-image-gen/ for the full list).
-IGconf_device_user1pass="$(<"${PASSWORD_HASH_FILE}")"
-IGconf_ssh_pubkey_user1="$(<"${SSH_PUBKEY_FILE}")"
-export IGconf_device_hostname="${HOSTNAME:-rpi-node}"
-export IGconf_device_user1="${USERNAME:-pi}"
-export IGconf_device_user1pass
-export IGconf_device_user1pass_encrypted="y"
-export IGconf_ssh_pubkey_user1
-export IGconf_ssh_pubkey_only="y"
-export IGconf_ieee80211_regdom="${WIFI_COUNTRY:-PL}"
-export IGconf_locale="${LOCALE:-en_US.UTF-8}"
-export IGconf_keymap="${KEYMAP:-us}"
-export IGconf_timezone="${TIMEZONE:-Europe/Warsaw}"
+# rpi-image-gen runs its inner pipeline under `env -i`, so host env vars do
+# NOT propagate. Variables must be supplied via the `-- key=value ...` CLI
+# overrides which are written into config.env before pipeline runs.
+PASSWORD_HASH="$(<"${PASSWORD_HASH_FILE}")"
+SSH_PUBKEY="$(<"${SSH_PUBKEY_FILE}")"
+IG_OVERRIDES=(
+    "IGconf_device_hostname=${HOSTNAME:-rpi-node}"
+    "IGconf_device_user1=${USERNAME:-pi}"
+    "IGconf_device_user1passhash=${PASSWORD_HASH}"
+    "IGconf_device_user1sudo=passwd"
+    "IGconf_ssh_pubkey_user1=${SSH_PUBKEY}"
+    "IGconf_ssh_pubkey_only=y"
+    "IGconf_ieee80211_regdom=${WIFI_COUNTRY:-PL}"
+    "IGconf_locale_default=${LOCALE:-en_US.UTF-8}"
+    "IGconf_locale_keyboard_keymap=${KEYMAP:-us}"
+    "IGconf_locale_keyboard_layout=English (US)"
+    "IGconf_locale_timezone=${TIMEZONE:-Europe/Warsaw}"
+)
+
+if [[ -n "${BUILD_DEBUG:-}" ]]; then
+    echo "--- IGconf_* overrides about to be passed to rpi-image-gen ---"
+    for kv in "${IG_OVERRIDES[@]}"; do
+        printf '%s\n' "${kv}" | sed -E 's/(passhash|pubkey_user1)=.*$/\1=<redacted>/'
+    done
+    echo "----------------------------------------------------------"
+fi
+
+resolve_rpi_image_gen() {
+    if command -v rpi-image-gen >/dev/null 2>&1; then
+        command -v rpi-image-gen
+        return 0
+    fi
+    local candidates=(
+        "${RPI_IMAGE_GEN_DIR:-}"
+        "${ROOT}/vendor/rpi-image-gen"
+        "${ROOT}/../rpi-image-gen"
+        "${HOME}/Development/rpi-image-gen"
+    )
+    for c in "${candidates[@]}"; do
+        if [[ -n "${c}" && -x "${c}/rpi-image-gen" ]]; then
+            echo "${c}/rpi-image-gen"
+            return 0
+        fi
+    done
+    return 1
+}
 
 run_native() {
+    local bin
+    if ! bin="$(resolve_rpi_image_gen)"; then
+        return 1
+    fi
     if (( SHELL_ONLY )); then
-        echo "Native rpi-image-gen detected — dropping you into a shell"
+        echo "Native rpi-image-gen at: ${bin} — dropping into a shell"
         exec "${SHELL:-/bin/bash}"
     fi
     cd "${ROOT}"
-    rpi-image-gen build -S "${ROOT}/images" \
-        -c "${ROOT}/images/config/rpi5-nvme-base.yaml"
+    "${bin}" build -S "${ROOT}/images" \
+        -c "${ROOT}/images/config/rpi5-nvme-base.yaml" \
+        -- "${IG_OVERRIDES[@]}"
 }
 
 run_container() {
@@ -103,23 +140,14 @@ run_container() {
     local cmd_args=(
         "${engine}" run --rm --privileged
         -v "${ROOT}:/work" -w /work
-        -e IGconf_device_hostname
-        -e IGconf_device_user1
-        -e IGconf_device_user1pass
-        -e IGconf_device_user1pass_encrypted
-        -e IGconf_ssh_pubkey_user1
-        -e IGconf_ssh_pubkey_only
-        -e IGconf_ieee80211_regdom
-        -e IGconf_locale
-        -e IGconf_keymap
-        -e IGconf_timezone
         "${image}"
     )
     if (( SHELL_ONLY )); then
         exec "${cmd_args[@]}" bash
     else
         exec "${cmd_args[@]}" \
-            rpi-image-gen build -S /work/images -c /work/images/config/rpi5-nvme-base.yaml
+            rpi-image-gen build -S /work/images -c /work/images/config/rpi5-nvme-base.yaml \
+            -- "${IG_OVERRIDES[@]}"
     fi
 }
 
@@ -128,7 +156,7 @@ case "${MODE}" in
     native) run_native ;;
     container) run_container ;;
     auto)
-        if command -v rpi-image-gen >/dev/null 2>&1; then
+        if resolve_rpi_image_gen >/dev/null 2>&1; then
             run_native
         else
             run_container

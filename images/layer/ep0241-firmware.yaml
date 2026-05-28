@@ -1,23 +1,19 @@
 # METABEGIN
 # X-Env-Layer-Name: ep0241-firmware
 # X-Env-Layer-Category: rpi-nvme-setup
-# X-Env-Layer-Desc: 52Pi EP-0241 (P33 M.2 NVMe + PoE+ HAT) board enablement.
-# Appends PCIe enable / Gen3 directives to /boot/firmware/config.txt. The
-# EEPROM-side configuration (PCIE_PROBE, BOOT_ORDER, PSU_MAX_CURRENT,
-# NET_INSTALL_AT_POWER_ON) is applied on the device by rpi-nvme-migrate.sh
-# because rpi-eeprom-config runs against live firmware.
+# X-Env-Layer-Desc: 52Pi EP-0241 board enablement (config.txt PCIe additions).
 # X-Env-Layer-Version: 0.1.0
 # X-Env-Layer-Requires: rpi-debian-trixie
 # METAEND
 ---
 mmdebstrap:
   setup-hooks:
-    - echo "ep0241-firmware: installing config.txt additions"
+    - 'echo "ep0241-firmware installing config.txt additions"'
   customize-hooks:
     - |-
-        set -euo pipefail
+        set -eu
         CHROOT="$1"
-        ADDITIONS="${IGTOP}/layer/ep0241-firmware/config-additions.txt"
+        ADDITIONS="${SRCROOT}/layer/ep0241-firmware/config-additions.txt"
         TARGET="${CHROOT}/boot/firmware/config.txt"
         mkdir -p "${CHROOT}/boot/firmware"
         if [ ! -f "${TARGET}" ]; then

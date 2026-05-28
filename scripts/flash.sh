@@ -49,7 +49,7 @@ fi
 # Refuse anything > 256 GB (SD cards in the field are realistically <= 256 GB
 # and the typical USB readers expose them as sd*; a large drive almost
 # certainly is not the SD you want to clobber).
-size_bytes="$(blockdev --getsize64 "${DEVICE}")"
+size_bytes="$(sudo blockdev --getsize64 "${DEVICE}")"
 limit=$((256 * 1024 * 1024 * 1024))
 if (( size_bytes > limit )); then
     echo "error: ${DEVICE} is $((size_bytes / 1024 / 1024 / 1024)) GiB — refusing (limit 256 GiB)." >&2
