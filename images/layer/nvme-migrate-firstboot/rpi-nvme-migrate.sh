@@ -152,8 +152,14 @@ preflight() {
 
 # --- Partitioning -----------------------------------------------------------
 partition_nvme() {
-    log "partitioning ${NVME_DEVICE}"
+    log "partitioning ${NVME_DEVICE} (any existing data will be destroyed)"
+    # Belt-and-braces: zap GPT/MBR/LVM/ext4 signatures from any prior install
+    # so lvcreate later never trips on stale FS signatures on reused extents.
     run wipefs -af "${NVME_DEVICE}"
+    if command -v sgdisk >/dev/null 2>&1; then
+        run sgdisk --zap-all "${NVME_DEVICE}"
+    fi
+    run dd if=/dev/zero of="${NVME_DEVICE}" bs=1M count=16 conv=fsync
     run parted --script "${NVME_DEVICE}" \
         mklabel gpt \
         mkpart "${BOOT_LABEL}" fat32 1MiB 513MiB \
@@ -162,13 +168,18 @@ partition_nvme() {
         set 2 lvm on
     run partprobe "${NVME_DEVICE}"
     run udevadm settle
+    run wipefs -af "${NVME_DEVICE}p1" || true
+    run wipefs -af "${NVME_DEVICE}p2" || true
+    run dd if=/dev/zero of="${NVME_DEVICE}p2" bs=1M count=16 conv=fsync
 }
 
 build_lvm() {
     log "creating PV / VG / LV"
     run pvcreate -ff -y "${NVME_DEVICE}p2"
     run vgcreate "${VG_NAME}" "${NVME_DEVICE}p2"
-    run lvcreate -L "${ROOT_LV_SIZE}" -n "${ROOT_LV_NAME}" "${VG_NAME}"
+    # -Wy + -Zy + --yes makes lvcreate non-interactive and destructive on
+    # any leftover FS signatures inherited from previously-allocated extents.
+    run lvcreate --yes -Wy -Zy -L "${ROOT_LV_SIZE}" -n "${ROOT_LV_NAME}" "${VG_NAME}"
     run udevadm settle
 }
 

@@ -1,0 +1,20 @@
+[Unit]
+Description=Provision containerd / k8s LVs on first NVMe boot
+Documentation=https://github.com/krystianmarek/rpi-nvme-setup
+After=local-fs.target rpi-nvme-firstboot.service
+Wants=local-fs.target
+Before=containerd.service docker.service
+ConditionPathExists=/var/lib/rpi-nvme-firstboot.done
+ConditionPathExists=!/var/lib/rpi-storage-provision.done
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=-/etc/rpi-storage-provision/config.env
+ExecStart=/usr/local/sbin/rpi-storage-provision.sh
+StandardOutput=journal+console
+StandardError=journal+console
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

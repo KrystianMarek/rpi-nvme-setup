@@ -80,6 +80,7 @@ IG_OVERRIDES=(
     "IGconf_locale_keyboard_keymap=${KEYMAP:-us}"
     "IGconf_locale_keyboard_layout=English (US)"
     "IGconf_locale_timezone=${TIMEZONE:-Europe/Warsaw}"
+    "IGconf_rpinvme_storage_profile=${STORAGE_PROFILE:-none}"
 )
 
 if [[ -n "${BUILD_DEBUG:-}" ]]; then

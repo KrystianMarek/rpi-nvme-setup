@@ -1,0 +1,48 @@
+# METABEGIN
+# X-Env-Layer-Name: nvme-storage-provision-firstboot
+# X-Env-Layer-Category: rpi-nvme-setup
+# X-Env-Layer-Desc: Second-phase firstboot: carve rpi_vg into containerd + k8s LVs.
+# X-Env-Layer-Version: 0.1.0
+# X-Env-Layer-Requires: rpi-debian-trixie
+#
+# X-Env-VarPrefix: rpinvme
+#
+# X-Env-Var-storage_profile: none
+# X-Env-Var-storage_profile-Desc: STORAGE_PROFILE baked into the image; selects how the firstboot script treats rpi_vg free space.
+# X-Env-Var-storage_profile-Required: n
+# X-Env-Var-storage_profile-Valid: none,localpath,longhorn,rook
+# X-Env-Var-storage_profile-Set: y
+# METAEND
+---
+mmdebstrap:
+  setup-hooks:
+    - 'echo "nvme-storage-provision-firstboot installing service plus script"'
+  customize-hooks:
+    - |-
+        set -eu
+        CHROOT="$1"
+        SRC="${SRCROOT}/layer/nvme-storage-provision-firstboot"
+
+        install -d -m 0755 "${CHROOT}/usr/local/sbin"
+        install -m 0755 "${SRC}/rpi-storage-provision.sh" \
+          "${CHROOT}/usr/local/sbin/rpi-storage-provision.sh"
+
+        install -d -m 0755 "${CHROOT}/etc/systemd/system"
+        install -m 0644 "${SRC}/rpi-storage-provision.service" \
+          "${CHROOT}/etc/systemd/system/rpi-storage-provision.service"
+
+        install -d -m 0755 "${CHROOT}/etc/rpi-storage-provision"
+        install -m 0644 "${SRC}/config.env.default" \
+          "${CHROOT}/etc/rpi-storage-provision/config.env"
+
+        # Bake the operator-chosen profile into the image.
+        sed -i "s|^STORAGE_PROFILE=.*|STORAGE_PROFILE=${IGconf_rpinvme_storage_profile}|" \
+          "${CHROOT}/etc/rpi-storage-provision/config.env"
+
+        # Enable the oneshot unit so it runs on first NVMe boot.
+        install -d -m 0755 "${CHROOT}/etc/systemd/system/multi-user.target.wants"
+        ln -sf ../rpi-storage-provision.service \
+          "${CHROOT}/etc/systemd/system/multi-user.target.wants/rpi-storage-provision.service"
+  packages:
+    - cryptsetup
+    - dmsetup

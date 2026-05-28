@@ -2,8 +2,8 @@
 # X-Env-Layer-Name: rpi5-nvme-base-suite
 # X-Env-Layer-Category: rpi-nvme-setup
 # X-Env-Layer-Desc: Suite layer for RPi 5 + 52Pi EP-0241 P33 carrier.
-# X-Env-Layer-Version: 0.1.0
-# X-Env-Layer-Requires: ep0241-firmware, nvme-migrate-firstboot
+# X-Env-Layer-Version: 0.2.0
+# X-Env-Layer-Requires: ep0241-firmware, nvme-migrate-firstboot, nvme-storage-provision-firstboot
 # METAEND
 ---
 mmdebstrap:

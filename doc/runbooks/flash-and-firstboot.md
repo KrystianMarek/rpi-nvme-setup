@@ -104,15 +104,45 @@ The reboot brings the Pi up from the NVMe SSD. The SD card is no longer
 required (but keep it inserted until you have verified, in case of
 recovery).
 
-## 5. Verify
+## 5. Second firstboot phase — storage provisioning
+
+If `STORAGE_PROFILE` (in `.env`) is anything other than `none`, the
+NVMe-rooted boot fires a second oneshot, `rpi-storage-provision.service`,
+ordered `Before=containerd.service docker.service`. It:
+
+- Creates a dedicated `containerd` LV (default 100 GiB ext4, mounted at
+  `/var/lib/containerd`).
+- Creates a `k8s_storage` LV using all remaining VG free extents.
+- For `localpath`: ext4-formats it and mounts at
+  `/opt/local-path-provisioner`.
+- For `longhorn`: ext4-formats it, mounts at `/var/lib/longhorn`,
+  installs `open-iscsi nfs-common cryptsetup`, enables `iscsid`, and
+  persists `iscsi_tcp` + `dm_crypt` in `/etc/modules-load.d/longhorn.conf`.
+- For `rook`: leaves the LV raw (no mkfs, no mount), persists `rbd`
+  (and `nbd`) in `/etc/modules-load.d/rook.conf`, and writes a hint
+  file at `/etc/rook-disk-hint` describing the LV path.
+
+Watch it via:
+
+```bash
+ssh pi@<host> sudo journalctl -u rpi-storage-provision.service -f
+```
+
+Tunables live in `/etc/rpi-storage-provision/config.env` and can be
+overridden on the running Pi before the unit fires (e.g. via SSH on the
+first NVMe boot before the unit completes).
+
+## 6. Verify
 
 ```bash
 ssh pi@<host>
 findmnt /                             # /dev/mapper/rpi_vg-root
 findmnt /boot/firmware                # /dev/nvme0n1p1
-sudo vgdisplay rpi_vg                 # ~ free extents remain after the 100 G LV
+sudo vgdisplay rpi_vg                 # confirm LVs + remaining free extents
+sudo lvs
 sudo rpi-eeprom-config                # BOOT_ORDER=0xf416, PCIE_PROBE=1, etc.
 cat /var/lib/rpi-nvme-firstboot.done
+cat /var/lib/rpi-storage-provision.done  # if STORAGE_PROFILE != none
 ```
 
 If `/var/lib/rpi-nvme-firstboot.failed` exists instead, the migration
@@ -120,7 +150,7 @@ aborted before EEPROM rewrites — see
 `/var/log/rpi-nvme-firstboot.log` and `journalctl -u
 rpi-nvme-firstboot.service`. The Pi is still bootable from the SD card.
 
-## 6. Recover or re-provision
+## 7. Recover or re-provision
 
 - **The migration failed**: remove the SD, fix the underlying cause
   (e.g. swap the NVMe), reflash, and start again. The
@@ -134,7 +164,7 @@ rpi-nvme-firstboot.service`. The Pi is still bootable from the SD card.
   /dev/nvme0n1` and `sudo dd if=/dev/zero of=/dev/nvme0n1 bs=1M
   count=10`.
 
-## 7. Re-provisioning via iPXE (future)
+## 8. Re-provisioning via iPXE (future)
 
 `NET_INSTALL_AT_POWER_ON=1` in the EEPROM enables the bootloader to
 fall through to network install when no local boot media is present.
