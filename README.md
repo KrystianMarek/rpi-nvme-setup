@@ -89,8 +89,21 @@ doc/
   runbooks/flash-and-firstboot.md             # operator runbook
   design/storage-profile-choice.md            # rook vs longhorn vs local-path
   development/reference-pi-config.md          # source-of-truth snapshot
+external/                                     # soft deps cloned (not submodules)
+  rpi-image-gen/                              # the underlying image builder
 ipxe/                                         # placeholder for future iPXE serving
 ```
+
+The build wrapper looks for `rpi-image-gen` at
+`external/rpi-image-gen/rpi-image-gen` first; clone it there with:
+
+```bash
+git clone https://github.com/raspberrypi/rpi-image-gen.git external/rpi-image-gen
+```
+
+See [external/readme.md](external/readme.md) for the soft-dependency
+convention. `external/` is gitignored except for `.gitignore` and
+`readme.md` so the soft deps stay out of this repo's history.
 
 ## Documentation
 

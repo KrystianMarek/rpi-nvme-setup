@@ -92,12 +92,11 @@ if [[ -n "${BUILD_DEBUG:-}" ]]; then
 fi
 
 resolve_rpi_image_gen() {
-    if command -v rpi-image-gen >/dev/null 2>&1; then
-        command -v rpi-image-gen
-        return 0
-    fi
+    # Per the project convention, rpi-image-gen lives at external/rpi-image-gen
+    # as a plain clone (not a submodule). See external/readme.md.
     local candidates=(
         "${RPI_IMAGE_GEN_DIR:-}"
+        "${ROOT}/external/rpi-image-gen"
         "${ROOT}/vendor/rpi-image-gen"
         "${ROOT}/../rpi-image-gen"
         "${HOME}/Development/rpi-image-gen"
@@ -108,6 +107,10 @@ resolve_rpi_image_gen() {
             return 0
         fi
     done
+    if command -v rpi-image-gen >/dev/null 2>&1; then
+        command -v rpi-image-gen
+        return 0
+    fi
     return 1
 }
 

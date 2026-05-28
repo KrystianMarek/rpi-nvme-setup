@@ -12,7 +12,8 @@ fi
 
 mapfile -t files < <(
     find . \
-        \( -path ./.git -o -path ./build -o -path ./work -o -path ./.beads \) -prune -o \
+        \( -path ./.git -o -path ./build -o -path ./work -o -path ./.beads \
+           -o -path ./external -o -path ./vendor \) -prune -o \
         \( -name '*.sh' -o -name '*.bash' \) -type f -print
 )
 
@@ -21,7 +22,8 @@ while IFS= read -r f; do
     files+=("${f}")
 done < <(
     grep -rIl --binary-files=without-match -E '^#!.*\b(bash|sh)\b' \
-        --exclude-dir=.git --exclude-dir=build --exclude-dir=work --exclude-dir=.beads \
+        --exclude-dir=.git --exclude-dir=build --exclude-dir=work \
+        --exclude-dir=.beads --exclude-dir=external --exclude-dir=vendor \
         . 2>/dev/null | grep -vE '\.(sh|bash)$' || true
 )
 
