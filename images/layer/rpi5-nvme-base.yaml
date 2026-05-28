@@ -1,0 +1,23 @@
+# METABEGIN
+# X-Env-Layer-Name: rpi5-nvme-base-suite
+# X-Env-Layer-Category: rpi-nvme-setup
+# X-Env-Layer-Desc: Suite layer that composes the EP-0241 firmware tweaks,
+# headless identity (via built-in layers), and the SD-to-NVMe firstboot
+# migrator. Intended for Raspberry Pi 5 with the 52Pi EP-0241 P33 carrier.
+# X-Env-Layer-Version: 0.1.0
+# X-Env-Layer-Requires: rpi-debian-trixie,
+# rpi-essential-base,
+# rpi-misc-utils,
+# rpi-misc-skel,
+# rpi-user-credentials,
+# systemd-net-min,
+# systemd-timesyncd,
+# fake-hwclock,
+# openssh-server,
+# ep0241-firmware,
+# nvme-migrate-firstboot
+# METAEND
+---
+mmdebstrap:
+  setup-hooks:
+    - echo "rpi5-nvme-base-suite: composing EP-0241 + firstboot migrator"

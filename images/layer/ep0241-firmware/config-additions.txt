@@ -1,0 +1,8 @@
+
+# --- 52Pi EP-0241 (P33 M.2 NVMe + PoE+ HAT) for Raspberry Pi 5 ---
+# Appended by the ep0241-firmware rpi-image-gen layer.
+
+# Enable the PCIe x1 external connector for the M.2 NVMe slot.
+dtparam=pciex1
+# Force Gen3 speed (10 GT/s). Comment this out if your SSD is unstable.
+dtparam=pciex1_gen=3

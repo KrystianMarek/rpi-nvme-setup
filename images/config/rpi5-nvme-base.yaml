@@ -1,0 +1,26 @@
+# rpi-image-gen entrypoint for the Raspberry Pi 5 + 52Pi EP-0241 base image.
+#
+# Build with:
+#   rpi-image-gen build -S ./images -c ./images/config/rpi5-nvme-base.yaml
+#
+# Identity (hostname, user, ssh) is supplied via IGconf_* env vars exported by
+# scripts/build.sh from .env and secrets/*. See AGENTS.md / README.md.
+
+device:
+  layer: rpi5
+  # hostname/user1/user1pass are populated from IGconf_device_* env vars by
+  # scripts/build.sh — do not hardcode here.
+
+image:
+  layer: image-rpios
+  name: rpi5-nvme-base
+  # The SD card stage rootfs only needs enough headroom for firstboot to run;
+  # the NVMe migration enlarges the on-disk filesystem to fill the LV.
+  boot_part_size: 200%
+  root_part_size: 300%
+  compression: zstd
+
+layer:
+  base: trixie-minbase
+  # Our application suite that pulls EP-0241 + firstboot logic together.
+  app: rpi5-nvme-base-suite

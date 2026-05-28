@@ -1,0 +1,44 @@
+# METABEGIN
+# X-Env-Layer-Name: nvme-migrate-firstboot
+# X-Env-Layer-Category: rpi-nvme-setup
+# X-Env-Layer-Desc: Installs the SD-to-NVMe firstboot migrator: a oneshot
+# systemd unit and the rpi-nvme-migrate.sh script that partitions the NVMe,
+# creates the LVM layout, mirrors the rootfs, rewires cmdline / fstab /
+# initramfs, applies EEPROM updates, and reboots from NVMe.
+# X-Env-Layer-Version: 0.1.0
+# X-Env-Layer-Requires: rpi-debian-trixie
+# METAEND
+---
+mmdebstrap:
+  setup-hooks:
+    - echo "nvme-migrate-firstboot: installing service + migrator"
+  customize-hooks:
+    - |-
+        set -euo pipefail
+        CHROOT="$1"
+        SRC="${IGTOP}/layer/nvme-migrate-firstboot"
+
+        install -d -m 0755 "${CHROOT}/usr/local/sbin"
+        install -m 0755 "${SRC}/rpi-nvme-migrate.sh" \
+          "${CHROOT}/usr/local/sbin/rpi-nvme-migrate.sh"
+
+        install -d -m 0755 "${CHROOT}/etc/systemd/system"
+        install -m 0644 "${SRC}/rpi-nvme-firstboot.service" \
+          "${CHROOT}/etc/systemd/system/rpi-nvme-firstboot.service"
+
+        install -d -m 0755 "${CHROOT}/etc/rpi-nvme-firstboot"
+        install -m 0644 "${SRC}/config.env.default" \
+          "${CHROOT}/etc/rpi-nvme-firstboot/config.env"
+
+        # Enable the oneshot unit so it runs on first boot from SD.
+        install -d -m 0755 "${CHROOT}/etc/systemd/system/multi-user.target.wants"
+        ln -sf ../rpi-nvme-firstboot.service \
+          "${CHROOT}/etc/systemd/system/multi-user.target.wants/rpi-nvme-firstboot.service"
+  packages:
+    - lvm2
+    - parted
+    - dosfstools
+    - e2fsprogs
+    - rsync
+    - initramfs-tools
+    - rpi-eeprom

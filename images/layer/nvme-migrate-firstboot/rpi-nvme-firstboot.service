@@ -1,0 +1,20 @@
+[Unit]
+Description=Migrate root filesystem from SD to NVMe (EP-0241) on first boot
+Documentation=https://github.com/krystianmarek/rpi-nvme-setup
+ConditionPathExists=!/var/lib/rpi-nvme-firstboot.done
+ConditionPathExists=/dev/nvme0n1
+After=network-online.target systemd-udev-settle.service local-fs.target
+Wants=systemd-udev-settle.service
+DefaultDependencies=yes
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/rpi-nvme-firstboot/config.env
+ExecStart=/usr/local/sbin/rpi-nvme-migrate.sh
+StandardOutput=journal+console
+StandardError=journal+console
+RemainAfterExit=yes
+TimeoutStartSec=30min
+
+[Install]
+WantedBy=multi-user.target
